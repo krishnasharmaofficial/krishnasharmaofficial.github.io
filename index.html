@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Investment Tracker | Titanium Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@300;400;500;600;700&family=Playfair+Display:wght@600;800&display=swap" rel="stylesheet">
+    
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js" type="module"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js" type="module"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js" type="module"></script>
+    
+    <!-- ExcelJS & FileSaver -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+
+    <style>
+        :root {
+            --bg-base: #1a1c23;
+            --gold-primary: #d4af37;
+            --emerald: #10b981;
+            --rose: #f43f5e;
+            --glass: rgba(30, 32, 40, 0.85);
+        }
+
+        body {
+            background-color: var(--bg-base);
+            color: #e2e8f0;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            background-image: 
+                radial-gradient(circle at 0% 0%, rgba(212, 175, 55, 0.04), transparent 40%),
+                radial-gradient(circle at 100% 100%, rgba(99, 102, 241, 0.02), transparent 40%),
+                linear-gradient(rgba(26, 28, 35, 0.96), rgba(17, 18, 23, 0.98)),
+                url('https://images.unsplash.com/photo-1611974717535-738fd06085a5?q=80&w=2074&auto=format&fit=crop');
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            position: fixed; 
+        }
+
+        .font-numbers { font-family: 'Space Grotesk', sans-serif; }
+        .font-luxury { font-family: 'Playfair Display', serif; }
+
+        .titanium-card {
+            background: var(--glass);
+            backdrop-filter: blur(25px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .gold-text-gradient {
+            background: linear-gradient(135deg, #f9e79f 0%, #d4af37 50%, #b8860b 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .gold-btn {
+            background: linear-gradient(135deg, #d4af37 0%, #996515 100%);
+            color: #000;
+            font-weight: 800;
+            transition: all 0.2s cubic-bezier(0.23, 1, 0.32, 1);
+        }
+
+        .input-titanium {
+            background: rgba(17, 18, 23, 0.5) !important;
+            border: 1px solid rgba(212, 175, 55, 0.08);
+            color: #fff;
+            transition: all 0.2s ease;
+        }
+        .input-titanium:focus {
+            border-color: var(--gold-primary);
+            background: rgba(17, 18, 23, 0.7) !important;
+            outline: none;
+        }
+
+        .nav-link-active {
+            background: rgba(212, 175, 55, 0.06);
+            border-left: 3px solid var(--gold-primary);
+            color: var(--gold-primary) !important;
+        }
+
+        .scroll-container {
+            height: 100vh;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior-y: contain; 
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        #sidebarOverlay {
+            background: rgba(0,0,0,0.4);
+            backdrop-filter: blur(3px);
+        }
+
+        .market-closed {
+            background-color: rgba(0, 0, 0, 0.25);
+            background-image: repeating-linear-gradient(45deg, transparent, transparent 10px, rgba(212, 175, 55, 0.03) 10px, rgba(212, 175, 55, 0.03) 20px);
+            opacity: 0.6;
+        }
+
+        .app-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+        }
+
+        .animate-reveal {
+            animation: reveal 0.4s cubic-bezier(0.2, 1, 0.2, 1) forwards;
+        }
+        @keyframes reveal {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .modal-overlay {
+            background: rgba(0,0,0,0.85);
+            backdrop-filter: blur(10px);
+        }
+    </style>
+</head>
+<body class="flex flex-col lg:flex-row h-screen overflow-hidden">
+
+    <!-- Sidebar Navigation -->
+    <aside id="sidebar" class="fixed inset-y-0 left-0 z-[100] w-64 titanium-card border-r border-white/5 transform -translate-x-full lg:translate-x-0 transition-transform duration-500 ease-in-out flex flex-col">
+        <div class="p-6 border-b border-white/5">
+            <div class="flex flex-col gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-yellow-100 to-yellow-600 flex items-center justify-center shadow-lg">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-black" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
+                    </div>
+                    <h1 class="text-base font-bold tracking-tight text-white font-luxury leading-tight uppercase">Titanium<br><span class="gold-text-gradient">Tracker</span></h1>
+                </div>
+                <div class="flex items-center gap-2 px-2 py-1 rounded bg-black/30 border border-white/5 w-fit">
+                    <span id="syncIndicator" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+                    <span id="syncText" class="text-[7px] font-bold tracking-[0.1em] text-slate-400 uppercase">System Idle</span>
+                </div>
+            </div>
+        </div>
+
+        <nav class="flex-1 px-3 mt-6 space-y-1">
+            <button onclick="navigate('tracking')" id="nav-tracking" class="nav-btn w-full flex items-center gap-3 px-5 py-3 rounded-xl text-slate-400 hover:text-white hover:bg-white/5 transition-all text-sm font-semibold group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 opacity-50" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>
+                Trading Journal
+            </button>
+            <button onclick="navigate('calendar')" id="nav-calendar" class="nav-btn w-full flex items-center gap-3 px-5 py-3 rounded-xl text-slate-400 hover:text-white hover:bg-white/5 transition-all text-sm font-semibold group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 opacity-50" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M9 17v-2a4 4 0 00-4-4H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
+                Trade Data
+            </button>
+            <button onclick="navigate('settings')" id="nav-settings" class="nav-btn w-full flex items-center gap-3 px-5 py-3 rounded-xl text-slate-400 hover:text-white hover:bg-white/5 transition-all text-sm font-semibold group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 opacity-50" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37" /></svg>
+                Lot Config
+            </button>
+        </nav>
+
+        <div class="p-6 mt-auto">
+            <div class="p-4 rounded-xl bg-black/40 border border-white/5 text-center">
+                <p class="text-[10px] font-semibold text-white tracking-wide">Krishna Sharma</p>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Mobile Header -->
+    <header class="lg:hidden flex items-center p-5 titanium-card sticky top-0 z-[110] border-b border-white/5">
+        <button id="menuBtn" class="p-2.5 bg-white/5 rounded-xl border border-white/10 active:scale-95 transition-all mr-3">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-yellow-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M4 6h16M4 12h16m-7 6h7" /></svg>
+        </button>
+        <h1 class="text-lg font-bold font-luxury tracking-tight">Investment Tracker</h1>
+    </header>
+
+    <div id="sidebarOverlay" class="fixed inset-0 z-[95] hidden lg:hidden"></div>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 lg:ml-64 scroll-container no-scrollbar relative w-full">
+        <div id="viewContainer" class="max-w-5xl mx-auto p-4 md:p-10 pb-32 animate-reveal">
+            <!-- Dynamic Content -->
+        </div>
+    </main>
+
+    <!-- Persistent Toast -->
+    <div id="toast" class="fixed bottom-8 left-1/2 -translate-x-1/2 z-[1000] transform translate-y-20 opacity-0 transition-all duration-500">
+        <div class="titanium-card px-6 py-4 rounded-2xl flex items-center gap-4 border-l-4 border-yellow-500 shadow-2xl">
+            <div id="toastIndicator" class="w-2.5 h-2.5 rounded-full bg-yellow-500 shadow-[0_0_8px_#d4af37]"></div>
+            <p id="toastMsg" class="text-xs font-bold text-white uppercase tracking-wider">Sync Completed</p>
+        </div>
+    </div>
+
+    <!-- Day Details Modal -->
+    <div id="dayModal" class="fixed inset-0 z-[2000] hidden flex items-center justify-center p-5 modal-overlay">
+        <div class="titanium-card w-full max-w-lg rounded-[2.5rem] p-7 space-y-5 animate-reveal relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-yellow-600 via-yellow-200 to-transparent"></div>
+            <div class="flex justify-between items-center">
+                <h3 id="modalDate" class="text-lg font-black font-luxury text-white">Execution Recap</h3>
+                <button onclick="closeDayModal()" class="p-1.5 text-slate-500 hover:text-white transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
+            </div>
+            <div id="modalContent" class="space-y-3 max-h-[40vh] overflow-y-auto no-scrollbar"></div>
+            <div class="pt-5 border-t border-white/5 space-y-4">
+                <div class="flex justify-between items-end">
+                    <div><p class="text-[8px] font-black text-slate-500 uppercase tracking-widest">Net Realized</p><h4 id="modalNetPL" class="text-lg font-black font-numbers tracking-tight mt-0.5">₹0.00</h4></div>
+                    <button id="holidayToggleBtn" class="px-3 py-1.5 rounded-lg border border-yellow-500/30 text-[9px] font-bold text-yellow-500 uppercase tracking-widest hover:bg-yellow-500/10 transition-all">Mark Holiday</button>
+                </div>
+                <button onclick="closeDayModal()" class="gold-btn w-full py-3.5 rounded-xl text-[9px] uppercase tracking-[0.2em]">Close Viewer</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Backup/Export Modal -->
+    <div id="exportModal" class="fixed inset-0 z-[2000] hidden flex items-center justify-center p-5 modal-overlay">
+        <div class="titanium-card w-full max-w-sm rounded-[2rem] p-8 space-y-6 animate-reveal relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-yellow-600 via-yellow-200 to-transparent"></div>
+            <div class="text-center"><h3 class="text-xl font-black font-luxury text-white uppercase tracking-tight">Backup History</h3><p class="text-slate-500 text-[8px] font-black uppercase tracking-widest mt-1">Target Range</p></div>
+            
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="setExportRange(30)" class="py-2.5 rounded-xl bg-white/5 border border-white/5 text-[9px] font-bold text-slate-400 hover:text-white transition-all">1 Month</button>
+                <button onclick="setExportRange(90)" class="py-2.5 rounded-xl bg-white/5 border border-white/5 text-[9px] font-bold text-slate-400 hover:text-white transition-all">3 Month</button>
+                <button onclick="setExportRange(180)" class="py-2.5 rounded-xl bg-white/5 border border-white/5 text-[9px] font-bold text-slate-400 hover:text-white transition-all">6 Month</button>
+                <button onclick="setExportRange(365)" class="py-2.5 rounded-xl bg-white/5 border border-white/5 text-[9px] font-bold text-slate-400 hover:text-white transition-all">1 Year</button>
+            </div>
+
+            <div class="app-grid"><div class="space-y-1"><label class="text-[8px] font-bold text-yellow-500 uppercase tracking-widest ml-1">From</label><input type="date" id="exportFrom" class="w-full input-titanium p-3 rounded-xl font-numbers text-xs outline-none"></div><div class="space-y-1"><label class="text-[8px] font-bold text-yellow-500 uppercase tracking-widest ml-1">To</label><input type="date" id="exportTo" class="w-full input-titanium p-3 rounded-xl font-numbers text-xs outline-none"></div></div>
+            
+            <div class="pt-2 flex flex-col gap-2"><button onclick="executeExcelExport()" class="gold-btn w-full py-4 rounded-xl uppercase text-[10px] font-black tracking-[0.2em] shadow-lg">Download XLSX</button><button onclick="closeExportModal()" class="w-full py-3 rounded-xl border border-white/5 text-[9px] font-bold text-slate-500 hover:text-white transition-all">Cancel</button></div>
+        </div>
+    </div>
+
+    <input type="file" id="importInput" accept=".xlsx" class="hidden" onchange="importFromExcel(event)">
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, collection, onSnapshot, addDoc, updateDoc, deleteDoc, query, enableIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        let db, auth;
+        let isCloud = false;
+        let user = { uid: 'local-session' };
+        let currentView = 'tracking'; 
+        let editingTradeId = null;
+        let currentCalendarDate = new Date();
+        let userHolidays = []; 
+        let lotSizes = { 'Nifty50': 65, 'BankNifty': 30, 'Sensex': 20, 'FinNifty': 60, 'MidcapNifty': 120, 'Bankex': 30 };
+        let trackingData = [];
+        let investedAmount = 0;
+
+        const LS_KEYS = { TRADES: 'titanium_v5_trades', LOTS: 'titanium_v5_lots', CAPITAL: 'titanium_v5_capital', HOLIDAYS: 'titanium_v5_holidays' };
+
+        const formatDateKey = (date) => { return new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).format(date); };
+
+        const saveToLocal = (key, data) => {
+            try { localStorage.setItem(key, typeof data === 'string' ? data : JSON.stringify(data)); } catch (e) {}
+        };
+
+        const loadLocalData = () => {
+            try {
+                const trades = localStorage.getItem(LS_KEYS.TRADES); if (trades) trackingData = JSON.parse(trades);
+                const lots = localStorage.getItem(LS_KEYS.LOTS); if (lots) lotSizes = JSON.parse(lots);
+                const cap = localStorage.getItem(LS_KEYS.CAPITAL); if (cap) investedAmount = parseFloat(cap) || 0;
+                const hols = localStorage.getItem(LS_KEYS.HOLIDAYS); if (hols) userHolidays = JSON.parse(hols);
+            } catch (e) {}
+        };
+
+        const init = async () => {
+            updateSyncIndicator('yellow', 'Linking...');
+            loadLocalData();
+            render();
+
+            try {
+                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                    const config = JSON.parse(__firebase_config);
+                    const app = initializeApp(config);
+                    auth = getAuth(app);
+                    db = getFirestore(app);
+                    try { await enableIndexedDbPersistence(db); } catch (err) {}
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) { await signInWithCustomToken(auth, __initial_auth_token); } 
+                    else { await signInAnonymously(auth); }
+                    onAuthStateChanged(auth, (u) => {
+                        if (u) {
+                            user = u; isCloud = true;
+                            updateSyncIndicator('yellow', 'Connected');
+                            setupCloudListeners();
+                        }
+                        render();
+                    });
+                } else { throw new Error(); }
+            } catch (err) { updateSyncIndicator('slate', 'Offline'); render(); }
+        };
+
+        const updateSyncIndicator = (color, text) => {
+            const ind = document.getElementById('syncIndicator');
+            const txt = document.getElementById('syncText');
+            if (ind && txt) { ind.className = `w-1.5 h-1.5 rounded-full bg-${color}-500 shadow-[0_0_8px_#d4af37]`; txt.innerText = text; }
+        };
+
+        const setupCloudListeners = () => {
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'investment-tracker';
+            onSnapshot(doc(db, 'artifacts', appId, 'users', user.uid, 'settings', 'lotSizes'), snap => snap.exists() && (lotSizes = snap.data(), render()));
+            onSnapshot(doc(db, 'artifacts', appId, 'users', user.uid, 'capital', 'current'), snap => snap.exists() && (investedAmount = snap.data().amount || 0, render()));
+            onSnapshot(doc(db, 'artifacts', appId, 'users', user.uid, 'settings', 'holidays'), snap => snap.exists() && (userHolidays = snap.data().dates || [], render()));
+            onSnapshot(collection(db, 'artifacts', appId, 'users', user.uid, 'trades'), snap => (trackingData = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a,b) => b.timestamp - a.timestamp), render()));
+        };
+
+        window.navigate = (view) => { 
+            const sidebar = document.getElementById('sidebar');
+            const overlay = document.getElementById('sidebarOverlay');
+            if (sidebar) sidebar.classList.add('-translate-x-full');
+            if (overlay) overlay.classList.add('hidden');
+            currentView = view; editingTradeId = null; render(); 
+        };
+
+        window.showToast = (msg, color = 'yellow') => { const t = document.getElementById('toast'); if (!t) return; document.getElementById('toastMsg').innerText = msg; document.getElementById('toastIndicator').className = `w-2.5 h-2.5 rounded-full bg-${color}-500 shadow-[0_0_10px_rgba(212,175,55,0.4)]`; t.classList.remove('translate-y-20', 'opacity-0'); setTimeout(() => t.classList.add('translate-y-20', 'opacity-0'), 4000); };
+
+        window.updateInvested = async (v) => { 
+            investedAmount = parseFloat(v) || 0; 
+            if (isCloud) { const appId = typeof __app_id !== 'undefined' ? __app_id : 'investment-tracker'; await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'capital', 'current'), { amount: investedAmount }); } 
+            else { saveToLocal(LS_KEYS.CAPITAL, investedAmount); render(); }
+        };
+
+        window.logTrade = async (e) => {
+            e.preventDefault(); 
+            const amount = parseFloat(document.getElementById('tradeAmt').value); 
+            const charges = parseFloat(document.getElementById('tradeCharges').value) || 0;
+            const type = document.getElementById('tradeType').value; 
+            const note = document.getElementById('tradeNote').value || 'Execution'; 
+            const val = type === 'loss' ? -Math.abs(amount) : Math.abs(amount); 
+            const trade = { 
+                amount: val, 
+                charges, 
+                note, 
+                timestamp: Date.now(), 
+                date: formatDateKey(new Date()), 
+                capitalAtExecution: investedAmount 
+            };
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'investment-tracker';
+            
+            if (editingTradeId) {
+                if (isCloud) await updateDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'trades', editingTradeId), { amount: val, charges, note });
+                else { const idx = trackingData.findIndex(t => t.id === editingTradeId); if (idx !== -1) trackingData[idx] = { ...trackingData[idx], amount: val, charges, note }; saveToLocal(LS_KEYS.TRADES, trackingData); render(); }
+                showToast("Log Updated", "yellow"); editingTradeId = null;
+            } else {
+                if (isCloud) await addDoc(collection(db, 'artifacts', appId, 'users', user.uid, 'trades'), trade);
+                else { trade.id = Date.now().toString() + "_" + Math.random().toString(36).substr(2, 5); trackingData.unshift(trade); saveToLocal(LS_KEYS.TRADES, trackingData); render(); }
+                showToast("Realized Logged", "yellow");
+            }
+            document.getElementById('tradeAmt').value = ''; document.getElementById('tradeCharges').value = ''; document.getElementById('tradeNote').value = ''; document.getElementById('logForm').classList.add('hidden');
+        };
+
+        window.startEditTrade = (id) => { const trade = trackingData.find(t => t.id === id); if (!trade) return; editingTradeId = id; document.getElementById('logForm').classList.remove('hidden'); document.getElementById('tradeAmt').value = Math.abs(trade.amount); document.getElementById('tradeCharges').value = trade.charges || 0; document.getElementById('tradeType').value = trade.amount >= 0 ? 'profit' : 'loss'; document.getElementById('tradeNote').value = trade.note; document.getElementById('submitLogBtn').innerText = "Update"; document.getElementById('logForm').scrollIntoView({ behavior: 'smooth' }); };
+        window.deleteTrade = async (id) => { if (isCloud) { const appId = typeof __app_id !== 'undefined' ? __app_id : 'investment-tracker'; await deleteDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'trades', id)); } else { trackingData = trackingData.filter(t => t.id !== id); saveToLocal(LS_KEYS.TRADES, trackingData); render(); } showToast("Removed", "rose"); };
+
+        window.toggleHolidayOnDay = async (dateKey) => {
+            if (userHolidays.includes(dateKey)) userHolidays = userHolidays.filter(d => d !== dateKey);
+            else userHolidays.push(dateKey);
+            if (isCloud) { const appId = typeof __app_id !== 'undefined' ? __app_id : 'investment-tracker'; await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'settings', 'holidays'), { dates: userHolidays }); }
+            else { saveToLocal(LS_KEYS.HOLIDAYS, userHolidays); }
+            showToast("Market Sync", "yellow"); closeDayModal(); render();
+        };
+
+        window.openExportModal = () => { const modal = document.getElementById('exportModal'); modal.classList.remove('hidden'); };
+        window.closeExportModal = () => document.getElementById('exportModal').classList.add('hidden');
+        window.setExportRange = (days) => { const now = new Date(); const past = new Date(); past.setDate(now.getDate() - days); document.getElementById('exportFrom').value = past.toISOString().split('T')[0]; document.getElementById('exportTo').value = now.toISOString().split('T')[0]; };
+
+        window.executeExcelExport = async () => {
+            let sInput = document.getElementById('exportFrom').value; let eInput = document.getElementById('exportTo').value; const now = new Date();
+            if (!sInput || !eInput) { sInput = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0]; eInput = now.toISOString().split('T')[0]; }
+            const start = new Date(sInput); const end = new Date(eInput); end.setHours(23, 59, 59, 999);
+            const filtered = trackingData.filter(t => { const d = new Date(t.timestamp); return d >= start && d <= end; });
+            if (filtered.length === 0) { showToast("Range empty", "rose"); return; }
+            
+            try {
+                const workbook = new ExcelJS.Workbook(); 
+                const sheet = workbook.addWorksheet('Trade_Registry');
+                
+                sheet.columns = [ 
+                    { header: 'Date', key: 'date' }, 
+                    { header: 'Gross Profit/Loss', key: 'amount' }, 
+                    { header: 'Brokerage & Charges', key: 'charges' }, 
+                    { header: 'Net Realized Profit', key: 'net' }, 
+                    { header: 'Yield (%)', key: 'perc' }, 
+                    { header: 'Execution Notes', key: 'note' } 
+                ];
+
+                sheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } }; 
+                sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF996515' } };
+                sheet.getRow(1).alignment = { horizontal: 'center' };
+
+                filtered.forEach(t => {
+                    const chg = t.charges || 0; const net = t.amount - chg; const cap = t.capitalAtExecution || investedAmount; const yPerc = cap > 0 ? (net / cap) * 100 : 0;
+                    const row = sheet.addRow({ date: t.date, amount: t.amount, charges: chg, net: net, perc: yPerc.toFixed(2) + '%', note: t.note });
+                    
+                    const sColor = net >= 0 ? 'FF00B050' : 'FFFF0000'; 
+                    row.getCell('net').font = { color: { argb: sColor }, bold: true }; 
+                    row.getCell('perc').font = { color: { argb: sColor }, bold: true };
+                    
+                    ['amount', 'charges', 'net', 'perc'].forEach(k => {
+                        row.getCell(k).alignment = { horizontal: 'right' };
+                    });
+                });
+
+                sheet.addRow([]); const summ = sheet.addRow(['EXECUTIVE SUMMARY']); summ.font = { bold: true };
+                const totN = filtered.reduce((acc, c) => acc + (c.amount - (c.charges || 0)), 0);
+                const totY = investedAmount > 0 ? (totN / investedAmount) * 100 : 0;
+                sheet.addRow(['Core Capital', investedAmount]).getCell(2).alignment = { horizontal: 'right' };
+                const nRow = sheet.addRow(['Range Net Yield', totN]); 
+                nRow.getCell(2).font = { bold: true, color: { argb: totN >= 0 ? 'FF00B050' : 'FFFF0000' } };
+                nRow.getCell(2).alignment = { horizontal: 'right' };
+                
+                const pRow = sheet.addRow(['Total Return on Capital (%)', totY.toFixed(2) + '%']);
+                pRow.getCell(2).font = { bold: true, color: { argb: totN >= 0 ? 'FF00B050' : 'FFFF0000' } };
+                pRow.getCell(2).alignment = { horizontal: 'right' };
+                
+                // Requirement: Auto-fit column width
+                sheet.columns.forEach(column => {
+                    let maxLength = 0;
+                    column.eachCell({ includeEmpty: true }, (cell) => {
+                        const columnLength = cell.value ? cell.value.toString().length : 0;
+                        if (columnLength > maxLength) maxLength = columnLength;
+                    });
+                    column.width = maxLength < 10 ? 12 : maxLength + 4;
+                });
+
+                const buffer = await workbook.xlsx.writeBuffer();
+                const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+                
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `Investment_Tracker_${sInput}.xlsx`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                window.URL.revokeObjectURL(url);
+
+                closeExportModal(); 
+                showToast("XLSX Downloaded", "yellow");
+            } catch (err) {
+                console.error("Export Error:", err);
+                showToast("Export Failed", "rose");
+            }
+        };
+
+        window.importFromExcel = async (e) => {
+            const file = e.target.files[0]; if (!file) return;
+            showToast("Restoring...", "yellow");
+            const reader = new FileReader();
+            reader.onload = async (re) => {
+                try {
+                    const workbook = new ExcelJS.Workbook(); await workbook.xlsx.load(re.target.result); const sheet = workbook.getWorksheet(1);
+                    let count = 0;
+                    for(let i = 2; i <= sheet.rowCount; i++) {
+                        const row = sheet.getRow(i); const dateVal = row.getCell(1).value; const grossVal = parseFloat(row.getCell(2).value); const chgVal = parseFloat(row.getCell(3).value) || 0; const noteVal = row.getCell(6).value || "Restored";
+                        if (!dateVal || isNaN(grossVal)) break;
+                        const trade = { date: dateVal.toString(), amount: grossVal, charges: chgVal, note: noteVal.toString(), timestamp: new Date(dateVal).getTime() || Date.now(), capitalAtExecution: investedAmount };
+                        if (isCloud) { const appId = typeof __app_id !== 'undefined' ? __app_id : 'investment-tracker'; await addDoc(collection(db, 'artifacts', appId, 'users', user.uid, 'trades'), trade); } 
+                        else { trade.id = Date.now().toString() + "_" + i; trackingData.push(trade); }
+                        count++;
+                    }
+                    if (!isCloud) { trackingData.sort((a,b) => b.timestamp - a.timestamp); saveToLocal(LS_KEYS.TRADES, trackingData); }
+                    showToast(`${count} Restored`, "yellow"); render();
+                } catch (err) { showToast("File Error", "rose"); }
+            };
+            reader.readAsArrayBuffer(file); e.target.value = "";
+        };
+
+        window.openDayModal = (dateKey) => {
+            const dayTrades = trackingData.filter(t => t.date === dateKey);
+            const modal = document.getElementById('dayModal'); const content = document.getElementById('modalContent'); const dateTitle = document.getElementById('modalDate'); const netDisplay = document.getElementById('modalNetPL'); const hBtn = document.getElementById('holidayToggleBtn');
+            dateTitle.innerText = `Session: ${dateKey}`;
+            let net = 0;
+            if(dayTrades.length > 0) { content.innerHTML = dayTrades.map(t => { const n = t.amount - (t.charges || 0); net += n; return `<div class="p-4 rounded-xl bg-black/30 border border-white/5 flex justify-between items-center"><div class="flex-1"><p class="text-[9px] font-bold uppercase text-slate-500 tracking-widest">${t.note}</p><span class="text-sm font-black font-numbers ${n >= 0 ? 'text-emerald-400' : 'text-rose-400'} mt-0.5 block">${n >= 0 ? '+' : ''}₹${Math.abs(n).toLocaleString('en-IN')}</span></div></div>`; }).join(''); } 
+            else { content.innerHTML = `<div class="p-8 text-center text-slate-700 font-bold uppercase tracking-widest text-[9px] italic">No Logs recorded</div>`; }
+            netDisplay.innerText = `${net >= 0 ? '+' : ''}₹${net.toLocaleString('en-IN')}`; netDisplay.className = `text-lg font-bold font-numbers tracking-tight mt-1 ${net >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+            const isH = userHolidays.includes(dateKey); hBtn.innerText = isH ? "Unblock Day" : "Mark Holiday"; hBtn.onclick = () => toggleHolidayOnDay(dateKey); modal.classList.remove('hidden');
+        };
+
+        window.closeDayModal = () => document.getElementById('dayModal').classList.add('hidden');
+        window.changeMonth = (dir) => { currentCalendarDate.setMonth(currentCalendarDate.getMonth() + dir); render(); };
+
+        const render = () => {
+            const container = document.getElementById('viewContainer');
+            document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('nav-link-active'));
+            document.getElementById(`nav-${currentView}`)?.classList.add('nav-link-active');
+
+            if (currentView === 'tracking') {
+                const totalG = trackingData.reduce((acc, c) => acc + c.amount, 0); const totalC = trackingData.reduce((acc, c) => acc + (c.charges || 0), 0);
+                const netPL = totalG - totalC; const winRate = trackingData.length > 0 ? Math.round((trackingData.filter(t => t.amount - (t.charges || 0) > 0).length / trackingData.length) * 100) : 0;
+                const recentEntries = trackingData.slice(0, 10);
+                container.innerHTML = `
+                    <div class="space-y-6 max-w-5xl mx-auto">
+                        <header class="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
+                            <div class="space-y-0.5"><h2 class="text-xl md:text-2xl font-black text-white font-luxury tracking-tighter uppercase">Order <span class="gold-text-gradient">Registry</span></h2><p class="text-slate-400 font-medium text-xs tracking-tight uppercase">Audit of terminal session history.</p></div>
+                            <div class="flex flex-wrap gap-2 w-full md:w-auto">
+                                <button onclick="document.getElementById('importInput').click()" class="flex-1 titanium-card border border-white/10 px-4 py-3 rounded-xl font-bold text-slate-300 text-[9px] uppercase tracking-widest active:scale-95 transition-all">Restore</button>
+                                <button onclick="openExportModal()" class="flex-1 titanium-card border border-yellow-500/20 px-4 py-3 rounded-xl font-bold text-yellow-500 text-[9px] uppercase tracking-widest active:scale-95 transition-all">Backup</button>
+                                <button onclick="document.getElementById('logForm').classList.toggle('hidden')" class="flex-1 gold-btn px-6 py-3 rounded-xl text-black text-[9px] uppercase tracking-widest font-black active:scale-95 transition-all">Commit</button>
+                            </div>
+                        </header>
+                        
+                        <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
+                            <div class="titanium-card p-4 rounded-2xl space-y-1.5 border-white/5 col-span-2 md:col-span-1"><p class="text-[8px] font-black text-slate-500 uppercase tracking-widest">Core Capital</p><div class="flex items-baseline gap-1.5 font-numbers"><span class="text-sm font-bold text-yellow-600">₹</span><input type="number" step="any" value="${investedAmount}" onchange="updateInvested(this.value)" class="bg-transparent text-lg font-black text-white w-full outline-none focus:text-yellow-500 transition-colors" placeholder="0"></div></div>
+                            <div class="titanium-card p-4 rounded-2xl space-y-1 border-white/5"><p class="text-[8px] font-black text-slate-500 uppercase tracking-widest">Gross Yield</p><h3 class="text-lg font-black text-white font-numbers tracking-tight">₹${totalG.toLocaleString('en-IN')}</h3><p class="text-[7px] text-slate-700 font-bold uppercase tracking-widest">Charges: ₹${totalC.toLocaleString('en-IN')}</p></div>
+                            <div class="titanium-card p-4 rounded-2xl space-y-1 border-white/5"><p class="text-[8px] font-black text-slate-500 uppercase tracking-widest">Net Realized</p><h3 class="text-lg font-black ${netPL >= 0 ? 'text-emerald-400' : 'text-rose-400'} font-numbers tracking-tight">₹${netPL.toLocaleString('en-IN')}</h3><p class="text-[7px] text-slate-700 font-bold uppercase tracking-widest">Accuracy: ${winRate}%</p></div>
+                        </div>
+
+                        <div id="logForm" class="hidden animate-reveal"><form onsubmit="logTrade(event)" class="titanium-card p-5 rounded-2xl grid grid-cols-1 md:grid-cols-12 gap-3 items-end border-white/5 shadow-2xl">
+                            <div class="md:col-span-3 grid grid-cols-2 gap-2">
+                                <div class="space-y-1"><label class="text-[8px] font-bold text-yellow-500 uppercase tracking-widest ml-1">Type</label><select id="tradeType" class="w-full input-titanium p-2.5 rounded-lg outline-none font-bold text-xs"><option value="profit">PROFIT</option><option value="loss">LOSS</option></select></div>
+                                <div class="space-y-1"><label class="text-[8px] font-bold text-yellow-500 uppercase tracking-widest ml-1">Gross</label><input type="number" step="any" id="tradeAmt" placeholder="0.00" required class="w-full input-titanium p-2.5 rounded-lg font-numbers font-bold text-sm"></div>
+                            </div>
+                            <div class="md:col-span-2 space-y-1"><label class="text-[8px] font-bold text-yellow-500 uppercase tracking-widest ml-1">Charges</label><input type="number" step="any" id="tradeCharges" placeholder="0.00" class="w-full input-titanium p-2.5 rounded-lg font-numbers font-bold text-sm"></div>
+                            <div class="md:col-span-5 space-y-1"><label class="text-[8px] font-bold text-yellow-500 uppercase tracking-widest ml-1">Notes</label><input type="text" id="tradeNote" placeholder="..." class="w-full input-titanium p-2.5 rounded-lg font-bold text-xs"></div>
+                            <div class="md:col-span-2"><button type="submit" id="submitLogBtn" class="gold-btn w-full h-[40px] rounded-lg uppercase text-[9px] font-black tracking-widest">Submit</button></div>
+                        </form></div>
+
+                        <div class="titanium-card rounded-2xl overflow-hidden border-white/5 shadow-xl"><header class="p-4 border-b border-white/5 flex justify-between items-center bg-black/20"><h3 class="font-bold text-white text-xs uppercase tracking-widest">Executive Registry</h3><span class="px-2 py-1 rounded-full bg-yellow-500/10 text-[8px] font-black text-yellow-500 uppercase border border-yellow-500/20">${trackingData.length} TOTAL</span></header>
+                            <div class="divide-y divide-white/5 max-h-[500px] overflow-y-auto no-scrollbar">${recentEntries.map(t => {
+                                const n = t.amount - (t.charges || 0);
+                                return `<div class="p-4 flex items-center gap-4 group hover:bg-white/5 transition-all"><div class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${n >= 0 ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/10' : 'bg-rose-500/10 text-rose-400 border border-rose-500/10'}"><svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" viewBox="0 0 20 20" fill="currentColor"><path d="M12 7a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0V8.414l-4.293 4.293a1 1 0 01-1.414 0L8 10.414l-4.293 4.293a1 1 0 01-1.414-1.414l5-5a1 1 0 011.414 0L11 10.586 14.586 7H12z" /></svg></div><div class="flex-1 min-w-0"><div class="flex items-center gap-2.5"><span class="text-sm font-bold font-numbers ${n >= 0 ? 'text-emerald-400' : 'text-rose-400'}">₹${Math.abs(n).toLocaleString('en-IN')}</span><span class="text-[7px] font-black text-slate-500 uppercase bg-black/40 border border-white/5 px-1.5 py-0.5 rounded font-numbers tracking-widest">${t.date}</span></div><p class="text-[10px] text-slate-500 font-semibold truncate mt-0.5">${t.note}</p><p class="text-[7px] text-slate-700">Gross: ₹${t.amount} | Chg: ₹${t.charges||0}</p></div><div class="flex gap-1"><button onclick="startEditTrade('${t.id}')" class="p-1.5 text-yellow-500/40 hover:text-yellow-500 transition-all"><svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg></button><button onclick="deleteTrade('${t.id}')" class="p-1.5 text-rose-500/40 hover:text-rose-500 transition-all"><svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg></button></div></div>`;
+                            }).join('')}</div></div>
+                    </div>
+                `;
+            } else if (currentView === 'calendar') {
+                const year = currentCalendarDate.getFullYear(); const month = currentCalendarDate.getMonth(); const monthName = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' }).format(currentCalendarDate);
+                const firstDay = new Date(year, month, 1).getDay(); const daysInMonth = new Date(year, month + 1, 0).getDate();
+                let monthlyPNL = 0; const dailyStats = {};
+                trackingData.forEach(t => { 
+                    const entryDate = new Date(t.timestamp); const sessionNet = t.amount - (t.charges || 0);
+                    if (entryDate.getMonth() === month && entryDate.getFullYear() === year) monthlyPNL += sessionNet; 
+                    if (!dailyStats[t.date]) dailyStats[t.date] = { pnl: 0, count: 0 }; 
+                    dailyStats[t.date].pnl += sessionNet; dailyStats[t.date].count += 1; 
+                });
+                let calendarCells = []; for(let i=0; i<firstDay; i++) calendarCells.push('<div class="h-16 opacity-0"></div>');
+                for(let day=1; day<=daysInMonth; day++) {
+                    const dObj = new Date(year, month, day); const dKey = formatDateKey(dObj); const stats = dailyStats[dKey]; const isClosed = (dObj.getDay() === 0 || dObj.getDay() === 6 || userHolidays.includes(dKey));
+                    let cellBg = stats ? (stats.pnl >= 0 ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-rose-500/10 border-rose-500/30') : (isClosed ? 'market-closed border-yellow-900/10' : 'bg-white/5 border-white/10 opacity-40');
+                    let pnlColor = stats ? (stats.pnl >= 0 ? 'text-emerald-400' : 'text-rose-400') : 'text-slate-600';
+                    calendarCells.push(`<div onclick="openDayModal('${dKey}')" class="h-16 p-1.5 rounded-lg border ${cellBg} transition-all relative overflow-hidden group cursor-pointer"><span class="text-[8px] font-bold ${isClosed ? 'text-yellow-600' : 'text-slate-500'}">${day}</span>${stats ? `<div class="mt-0.5 flex flex-col items-center"><p class="text-[7px] font-black ${pnlColor} truncate">₹${Math.abs(stats.pnl).toLocaleString('en-IN')}</p><div class="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-yellow-500 text-black text-[6px] font-black shadow-lg">${stats.count}</div></div>` : (isClosed ? '<div class="absolute bottom-1 right-1 text-[6px] font-bold text-yellow-900/80 uppercase tracking-tighter">Blocked</div>' : '')}</div>`);
+                }
+                container.innerHTML = `
+                    <div class="max-w-3xl mx-auto space-y-6">
+                        <header class="flex flex-col md:flex-row justify-between gap-4"><div class="space-y-0.5"><h2 class="text-xl md:text-2xl font-black text-white font-luxury tracking-tighter uppercase">Terminal <span class="gold-text-gradient">Summary</span></h2><p class="text-slate-500 font-medium text-xs tracking-tight uppercase">Monthly session liquidity analysis.</p></div>
+                        <div class="flex items-center gap-2 bg-black/30 p-1.5 rounded-xl border border-white/5"><button onclick="changeMonth(-1)" class="p-1 hover:text-yellow-500 transition-colors"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M15 19l-7-7 7-7" /></svg></button><span class="text-xs font-black text-white uppercase tracking-widest min-w-[100px] text-center font-numbers font-black">${monthName}</span><button onclick="changeMonth(1)" class="p-1 hover:text-yellow-500 transition-colors"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M9 5l7 7-7 7" /></svg></button></div></header>
+                        <div class="titanium-card p-5 rounded-[1.5rem] border-${monthlyPNL >= 0 ? 'emerald' : 'rose'}-500/20 flex flex-col md:flex-row items-center justify-between gap-4 relative overflow-hidden shadow-2xl"><div class="absolute inset-0 bg-${monthlyPNL >= 0 ? 'emerald' : 'rose'}-500/5 pointer-events-none"></div><div><p class="text-[8px] font-black text-slate-500 uppercase tracking-widest mb-0.5">Monthly Net Result</p><h3 class="text-2xl font-bold font-numbers ${monthlyPNL >= 0 ? 'text-emerald-400' : 'text-rose-400'} tracking-tighter">${monthlyPNL >= 0 ? '+' : ''}₹${monthlyPNL.toLocaleString('en-IN')}</h3></div><div class="text-center md:text-right"><span class="px-4 py-1 rounded-lg border border-${monthlyPNL >= 0 ? 'emerald' : 'rose'}-500/30 text-white font-bold text-[8px] uppercase bg-black/40 tracking-widest font-black">${monthlyPNL >= 0 ? 'PROFITABLE PHASE' : 'DRAWDOWN PHASE'}</span></div></div>
+                        <div class="titanium-card p-4 rounded-[1.5rem] border-white/5"><div class="grid grid-cols-7 gap-1.5 mb-3 text-center font-numbers text-[8px] font-black text-slate-600 uppercase tracking-widest">${['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(d => `<div>${d}</div>`).join('')}</div><div class="grid grid-cols-7 gap-1.5">${calendarCells.join('')}</div></div>
+                    </div>
+                `;
+            } else if (currentView === 'settings') {
+                container.innerHTML = `
+                    <div class="max-w-3xl mx-auto space-y-8">
+                        <header class="text-center space-y-1.5"><h2 class="text-xl md:text-2xl font-black text-white font-luxury tracking-tighter uppercase tracking-widest">Multiplier <span class="gold-text-gradient">Registry</span></h2><p class="text-slate-400 font-medium text-xs tracking-tight uppercase">Mathematical constants for session sizing.</p></header>
+                        <div class="titanium-card p-6 md:p-10 rounded-[2rem] border-white/5 relative overflow-hidden"><div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-yellow-600 via-yellow-200 to-transparent"></div>
+                            <form onsubmit="saveLots(event)" class="space-y-6"><div class="app-grid">${Object.keys(lotSizes).map(k => `<div class="space-y-1"><label class="text-[8px] font-bold text-yellow-600 uppercase tracking-[0.2em] ml-1">${k}</label><div class="relative"><input type="number" step="any" name="${k}" value="${lotSizes[k]}" class="w-full input-titanium p-3 rounded-xl outline-none font-black text-yellow-400 text-base font-numbers tracking-tighter"><span class="absolute right-4 top-1/2 -translate-y-1/2 text-[7px] font-bold text-slate-700 uppercase">Unit</span></div></div>`).join('')}</div><div class="pt-6 border-t border-white/5"><button type="submit" class="gold-btn w-full py-4 rounded-xl font-black uppercase text-[10px] tracking-[0.2em] shadow-xl active:scale-95 transition-all">Synchronize Registry</button></div></form>
+                        </div>
+                    </div>
+                `;
+            }
+        };
+
+        const saveLots = async (e) => { 
+            e.preventDefault(); 
+            const formData = new FormData(e.target); 
+            const newLots = {}; 
+            formData.forEach((v, k) => newLots[k] = parseFloat(v)); 
+            lotSizes = newLots; 
+            if (isCloud) { const appId = typeof __app_id !== 'undefined' ? __app_id : 'investment-tracker'; await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'settings', 'lotSizes'), newLots); } 
+            else { saveToLocal(LS_KEYS.LOTS, newLots); }
+            showToast("Config Updated", "yellow"); 
+        };
+
+        document.getElementById('menuBtn').onclick = () => { document.getElementById('sidebar').classList.remove('-translate-x-full'); document.getElementById('sidebarOverlay').classList.remove('hidden'); };
+        document.getElementById('sidebarOverlay').onclick = () => { document.getElementById('sidebar').classList.add('-translate-x-full'); document.getElementById('sidebarOverlay').classList.add('hidden'); };
+        window.saveLots = saveLots;
+        window.onload = init;
+    </script>
+</body>
+</html>
